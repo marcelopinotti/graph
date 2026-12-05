@@ -6,6 +6,5 @@ import java.util.List;
 
 public record OrderRequest(
         String equipamentoTag,
-        String status,
         List<ItemOrder> itens) {
 }
