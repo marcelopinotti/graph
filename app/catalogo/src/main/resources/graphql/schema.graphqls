@@ -1,0 +1,24 @@
+type Query {
+    peca(codigo: ID!): Peca
+
+    pecas(codigos: [ID!]!): [Peca!]!
+}
+
+type Mutation {
+    cadastrarPeca(input: NovaPecaInput!): Peca!
+
+    adicionarEquivalencia(codigo: ID!, equivalente: ID!): Peca!
+}
+
+type Peca {
+    codigo: ID!
+    nome: String!
+    fabricante: String
+    equivalentes: [Peca!]!
+}
+
+input NovaPecaInput {
+    codigo: ID!
+    nome: String!
+    fabricante: String
+}

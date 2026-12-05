@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: order
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  datasource:
+    url: jdbc:postgresql://localhost:5433/order
+    username: postgres
+    password: postgres
+    driver-class-name: org.postgresql.Driver
+
+  docker:
+    compose:
+      lifecycle-management: start-only
+
+server:
+  port: 8080
+
+
+catalogo:
+  graphql:
+    url: http://localhost:8081/graphql

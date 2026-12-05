@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: catalogo
+
+  docker:
+    compose:
+      file: compose.yaml
+      lifecycle-management: start-only
+
+  neo4j:
+    uri: bolt://localhost:7687
+    authentication:
+      username: neo4j
+      password: notverysecret
+
+server:
+  port: 8081
