@@ -7,6 +7,10 @@ spring:
       file: compose.yaml
       lifecycle-management: start-only
 
+  graphql:
+    graphiql:
+      enabled: true
+
   neo4j:
     uri: bolt://localhost:7687
     authentication:
