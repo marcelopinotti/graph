@@ -34,7 +34,7 @@ public class OrderService {
     public OrderResponse createOrder(OrderRequest order) {
         Order entity = new Order();
         entity.setEquipamentoTag(order.equipamentoTag());
-        entity.setStatus(StatusOrder.PENDING); // nasce PENDING; muda via Kafka (pedido-confirmado)
+        entity.setStatus(StatusOrder.PENDING);
         entity.setCriadaEm(OffsetDateTime.now(ZoneId.of("America/Sao_Paulo")));
         if (order.itens() != null) {
             for (ItemOrder item : order.itens()) {
