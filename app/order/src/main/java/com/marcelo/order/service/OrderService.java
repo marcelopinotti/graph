@@ -7,14 +7,16 @@ import com.marcelo.order.domain.Order;
 import com.marcelo.order.domain.StatusOrder;
 import com.marcelo.order.dtos.OrderRequest;
 import com.marcelo.order.dtos.OrderResponse;
+import com.marcelo.order.kafka.OrderPublisher;
 import com.marcelo.order.repository.OrderRepository;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,12 +28,15 @@ public class OrderService {
 
     private final CatalogoClient catalogoClient;
 
-    public OrderService(OrderRepository repository, CatalogoClient catalogoClient) {
+    private final OrderPublisher publisher;
+
+    public OrderService(OrderRepository repository, CatalogoClient catalogoClient, OrderPublisher publisher) {
         this.repository = repository;
         this.catalogoClient = catalogoClient;
+        this.publisher = publisher;
     }
-
-    public OrderResponse createOrder(OrderRequest order) {
+    @Transactional
+    public OrderResponse createOrder(@NonNull OrderRequest order) {
         Order entity = new Order();
         entity.setEquipamentoTag(order.equipamentoTag());
         entity.setStatus(StatusOrder.PENDING);
@@ -49,6 +54,7 @@ public class OrderService {
             }
         }
         Order savedOrder = repository.save(entity);
+        publisher.reservaSolicitada(savedOrder);
         return new OrderResponse(
                 savedOrder.getId(),
                 savedOrder.getEquipamentoTag(),
