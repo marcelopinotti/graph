@@ -2,6 +2,11 @@ spring:
   application:
     name: catalogo
 
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+
   docker:
     compose:
       file: compose.yaml
@@ -14,8 +19,8 @@ spring:
   neo4j:
     uri: bolt://localhost:7687
     authentication:
-      username: neo4j
-      password: notverysecret
+      username: ${NEO4J_USERNAME}
+      password: ${NEO4J_PASSWORD}
 
 server:
   port: 8081
