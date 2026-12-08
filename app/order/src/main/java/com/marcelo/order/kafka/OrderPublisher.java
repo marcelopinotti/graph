@@ -5,6 +5,8 @@ import com.marcelo.order.domain.Outbox;
 import com.marcelo.order.repository.OutboxRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+
+import java.util.UUID;
 import tools.jackson.databind.json.JsonMapper;
 
 
@@ -29,7 +31,7 @@ public class OrderPublisher {
         var itens = order.getItens().stream()
                 .map(i -> new Item(i.getCodigoPeca(), i.getQuantidade()))
                 .toList();
-        var evento = new ReservaSolicitada(order.getId(), itens);
+        var evento = new ReservaSolicitada(UUID.randomUUID(), order.getId(), itens);
 
         outbox.save(new Outbox(order.getId(), topic, jsonMapper.writeValueAsString(evento)));
     }
