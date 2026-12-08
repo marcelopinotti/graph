@@ -1,0 +1,117 @@
+package com.marcelo.app.estoque.service;
+
+import com.marcelo.app.estoque.domain.EventoProcessado;
+import com.marcelo.app.estoque.domain.ItemReserva;
+import com.marcelo.app.estoque.domain.Outbox;
+import com.marcelo.app.estoque.domain.Reserva;
+import com.marcelo.app.estoque.domain.Saldo;
+import com.marcelo.app.estoque.domain.StatusReserva;
+import com.marcelo.app.estoque.dtos.EventoPedido;
+import com.marcelo.app.estoque.dtos.ItemPedido;
+import com.marcelo.app.estoque.dtos.RespostaReserva;
+import com.marcelo.app.estoque.repository.EventoProcessadoRepository;
+import com.marcelo.app.estoque.repository.OutboxRepository;
+import com.marcelo.app.estoque.repository.ReservaRepository;
+import com.marcelo.app.estoque.repository.SaldoRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+public class ReservaService {
+
+    static final String TOPICO_RESERVADAS = "pecas-reservadas";
+    static final String TOPICO_RECUSADA = "reserva-recusada";
+
+    private final SaldoRepository saldos;
+    private final ReservaRepository reservas;
+    private final EventoProcessadoRepository eventosProcessados;
+    private final OutboxRepository outbox;
+    private final JsonMapper jsonMapper;
+
+    public ReservaService(SaldoRepository saldos, ReservaRepository reservas,
+                          EventoProcessadoRepository eventosProcessados, OutboxRepository outbox,
+                          JsonMapper jsonMapper) {
+        this.saldos = saldos;
+        this.reservas = reservas;
+        this.eventosProcessados = eventosProcessados;
+        this.outbox = outbox;
+        this.jsonMapper = jsonMapper;
+    }
+
+    @Transactional
+    public void reservar(EventoPedido evento) {
+        validar(evento);
+
+        if (eventosProcessados.existsById(evento.eventoId())) {
+            return;
+        }
+        eventosProcessados.save(new EventoProcessado(evento.eventoId()));
+
+        // A mesma peça pode vir em mais de uma linha: soma antes de comparar com o saldo.
+        Map<String, Integer> pedido = evento.itens().stream()
+                .collect(Collectors.toMap(ItemPedido::codigoPeca, ItemPedido::quantidade, Integer::sum, LinkedHashMap::new));
+
+        Map<String, Saldo> saldoPorPeca = saldos.findAllById(pedido.keySet())
+                .stream()
+                .collect(Collectors.toMap(Saldo::getCodigoPeca, Function.identity()));
+
+        String motivo = motivoRecusa(pedido, saldoPorPeca);
+        StatusReserva status = motivo == null ? StatusReserva.RESERVADA : StatusReserva.RECUSADA;
+
+        Reserva reserva = new Reserva(evento.ordemId(), status);
+        pedido.forEach((codigo, quantidade) -> reserva.addItem(new ItemReserva(codigo, quantidade)));
+
+        if (status == StatusReserva.RESERVADA) {
+            pedido.forEach((codigo, quantidade) -> {
+                Saldo saldo = saldoPorPeca.get(codigo);
+                saldo.setQuantidade(saldo.getQuantidade() - quantidade);
+            });
+        }
+        reservas.save(reserva);
+
+        List<ItemPedido> itens = pedido.entrySet().stream()
+                .map(e -> new ItemPedido(e.getKey(), e.getValue()))
+                .toList();
+        var resposta = new RespostaReserva(evento.ordemId(), reserva.getId(), itens, motivo);
+        String topico = (status == StatusReserva.RESERVADA) ? TOPICO_RESERVADAS : TOPICO_RECUSADA;
+        outbox.save(new Outbox(evento.ordemId(), topico, jsonMapper.writeValueAsString(resposta)));
+    }
+
+    /** null = dá para reservar tudo. */
+    public static String motivoRecusa(Map<String, Integer> pedido, Map<String, Saldo> saldoPorPeca) {
+        for (var e : pedido.entrySet()) {
+            Saldo saldo = saldoPorPeca.get(e.getKey());
+            if (saldo == null) {
+                return "Peça " + e.getKey() + " não existe no estoque.";
+            }
+            if (saldo.getQuantidade() < e.getValue()) {
+                return "Peça " + e.getKey() + ": pedido " + e.getValue() + ", disponível " + saldo.getQuantidade() + ".";
+            }
+        }
+        return null;
+    }
+
+    private static void validar(EventoPedido evento) {
+        if (evento == null || evento.eventoId() == null || evento.ordemId() == null) {
+            throw new IllegalArgumentException("Evento sem eventoId ou ordemId.");
+        }
+        if (evento.itens() == null || evento.itens().isEmpty()) {
+            throw new IllegalArgumentException("A lista de itens não pode estar vazia.");
+        }
+        for (ItemPedido item : evento.itens()) {
+            if (item == null || item.codigoPeca() == null || item.codigoPeca().isBlank()) {
+                throw new IllegalArgumentException("Item sem código de peça.");
+            }
+            if (item.quantidade() == null || item.quantidade() <= 0) {
+                throw new IllegalArgumentException("A quantidade do item " + item.codigoPeca() + " deve ser maior que zero.");
+            }
+        }
+    }
+}

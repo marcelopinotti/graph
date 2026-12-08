@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: estoque
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+
+  datasource:
+    url: jdbc:mysql://localhost:3307/estoque
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  docker:
+    compose:
+      file: app/estoque/compose.yaml
+      lifecycle-management: start-only
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: estoque-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+kafka:
+  topic:
+    name: reserva-solicitada
