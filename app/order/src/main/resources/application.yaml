@@ -2,6 +2,11 @@ spring:
   application:
     name: order
 
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+
   jpa:
     hibernate:
       ddl-auto: validate
@@ -10,22 +15,25 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
 
+  kafka:
+    consumer:
+      group-id: order-group
+    bootstrap-servers: localhost:9092
+
   flyway:
     enabled: true
     locations: classpath:db/migration
 
   datasource:
     url: jdbc:postgresql://localhost:5433/order
-    username: postgres
-    password: postgres
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   docker:
     compose:
       lifecycle-management: start-only
 
-  kafka:
-    bootstrap-servers: localhost:9092
 
 server:
   port: 8080

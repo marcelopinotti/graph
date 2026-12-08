@@ -11,6 +11,7 @@ public record OrderResponse(
         String tag,
         String status,
         List<ItemOrder> itens,
-        String createdAt
+        String createdAt,
+        String motivoRejeicao
 ) {
 }

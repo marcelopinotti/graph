@@ -25,6 +25,9 @@ public class Order {
     @Column(name = "criada_em", nullable = false)
     private OffsetDateTime criadaEm;
 
+    @Column(name = "motivo_rejeicao", length = 500)
+    private String motivoRejeicao;
+
     @OneToMany(mappedBy = "ordem", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ItemOrder> itens = new ArrayList<>();
 
@@ -71,6 +74,14 @@ public class Order {
 
     public void setCriadaEm(OffsetDateTime criadaEm) {
         this.criadaEm = criadaEm;
+    }
+
+    public String getMotivoRejeicao() {
+        return motivoRejeicao;
+    }
+
+    public void setMotivoRejeicao(String motivoRejeicao) {
+        this.motivoRejeicao = motivoRejeicao;
     }
 
     public List<ItemOrder> getItens() {

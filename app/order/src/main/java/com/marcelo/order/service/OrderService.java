@@ -10,6 +10,8 @@ import com.marcelo.order.dtos.OrderResponse;
 import com.marcelo.order.kafka.OrderPublisher;
 import com.marcelo.order.repository.OrderRepository;
 import org.jspecify.annotations.NonNull;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +25,8 @@ import java.util.UUID;
 
 @Service
 public class OrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     private final OrderRepository repository;
 
@@ -89,5 +93,31 @@ public class OrderService {
             return peca.get().equivalentes();
         }
         return List.of();
+    }
+
+    // aprovar ou rejeitar
+
+    @Transactional
+    public void aprovar(UUID ordemId) {
+        Order order = pendente(ordemId);
+        if (order == null) return;
+        order.setStatus(StatusOrder.APPROVED);
+    }
+
+    @Transactional
+    public void rejeitar(UUID ordemId, String motivo) {
+        Order order = pendente(ordemId);
+        if (order == null) return;
+        order.setStatus(StatusOrder.REJECTED);
+        order.setMotivoRejeicao(motivo);
+    }
+
+    private Order pendente(UUID ordemId) {
+        Order order = repository.findById(ordemId).orElse(null);
+        if (order == null) {
+            log.warn("ordem {} não encontrada, resposta ignorada", ordemId);
+            return null;
+        }
+        return order.getStatus() == StatusOrder.PENDING ? order : null;
     }
 }
