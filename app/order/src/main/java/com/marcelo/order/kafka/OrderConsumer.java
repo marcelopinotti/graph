@@ -23,7 +23,7 @@ public class OrderConsumer {
         RespostaReserva resposta = jsonMapper.readValue(message, RespostaReserva.class);
         switch (topico) {
             case "pecas-reservadas" -> service.aprovar(resposta.ordemId());
-            case "reserva-recusada" -> service.rejeitar(resposta.ordemId(), resposta.motivo());
+            case "reserva-recusada" -> service.reservaRecusada(resposta);
             default -> throw new IllegalStateException("Tópico inesperado: " + topico);
         }
     }

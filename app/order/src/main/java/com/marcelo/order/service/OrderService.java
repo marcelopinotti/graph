@@ -8,6 +8,7 @@ import com.marcelo.order.domain.StatusOrder;
 import com.marcelo.order.dtos.OrderRequest;
 import com.marcelo.order.dtos.OrderResponse;
 import com.marcelo.order.kafka.OrderPublisher;
+import com.marcelo.order.kafka.RespostaReserva;
 import com.marcelo.order.repository.OrderRepository;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -107,10 +108,37 @@ public class OrderService {
         order.setStatus(StatusOrder.APPROVED);
     }
 
+    // Sem saldo: troca a peça que faltou pela primeira equivalente e pede a reserva de novo.
+    // Uma troca por item; se não houver equivalente ou o item já foi trocado, rejeita.
     @Transactional
-    public void rejeitar(UUID ordemId, String motivo) {
-        Order order = pendente(ordemId);
+    public void reservaRecusada(RespostaReserva resposta) {
+        Order order = pendente(resposta.ordemId());
         if (order == null) return;
+
+        ItemOrder item = order.getItens().stream()
+                .filter(i -> i.getCodigoPeca().equals(resposta.codigoPecaFaltante()))
+                .findFirst().orElse(null);
+        if (item == null) {
+            // a peça não está mais na ordem: resposta de uma tentativa anterior (ou duplicada)
+            log.info("ordem {}: recusa de {} ignorada, peça já trocada", order.getId(), resposta.codigoPecaFaltante());
+            return;
+        }
+        if (item.getCodigoOriginal() != null) {
+            rejeitar(order, resposta.motivo() + " Equivalente " + item.getCodigoPeca() + " também sem saldo.");
+            return;
+        }
+        List<PecaDto> equivalentes = buscarEquivalentes(item.getCodigoPeca());
+        if (equivalentes == null || equivalentes.isEmpty()) {
+            rejeitar(order, resposta.motivo() + " Sem peça equivalente.");
+            return;
+        }
+        item.setCodigoOriginal(item.getCodigoPeca());
+        item.setCodigoPeca(equivalentes.getFirst().codigo());
+        log.info("ordem {}: {} trocada por {}", order.getId(), item.getCodigoOriginal(), item.getCodigoPeca());
+        publisher.reservaSolicitada(order);
+    }
+
+    private void rejeitar(Order order, String motivo) {
         order.setStatus(StatusOrder.REJECTED);
         order.setMotivoRejeicao(motivo);
     }

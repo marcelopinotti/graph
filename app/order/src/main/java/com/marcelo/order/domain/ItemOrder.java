@@ -22,6 +22,10 @@ public class ItemOrder {
     @Column(nullable = false)
     private Integer quantidade;
 
+    // Código pedido originalmente, quando a peça foi trocada por uma equivalente.
+    @Column(name = "codigo_original", length = 50)
+    private String codigoOriginal;
+
 
     public ItemOrder() {
     }
@@ -56,5 +60,13 @@ public class ItemOrder {
 
     public void setQuantidade(Integer quantidade) {
         this.quantidade = quantidade;
+    }
+
+    public String getCodigoOriginal() {
+        return codigoOriginal;
+    }
+
+    public void setCodigoOriginal(String codigoOriginal) {
+        this.codigoOriginal = codigoOriginal;
     }
 }
