@@ -62,8 +62,8 @@ public class ReservaService {
                 .stream()
                 .collect(Collectors.toMap(Saldo::getCodigoPeca, Function.identity()));
 
-        String motivo = motivoRecusa(pedido, saldoPorPeca);
-        StatusReserva status = motivo == null ? StatusReserva.RESERVADA : StatusReserva.RECUSADA;
+        Recusa recusa = recusa(pedido, saldoPorPeca);
+        StatusReserva status = recusa == null ? StatusReserva.RESERVADA : StatusReserva.RECUSADA;
 
         Reserva reserva = new Reserva(evento.ordemId(), status);
         pedido.forEach((codigo, quantidade) -> reserva.addItem(new ItemReserva(codigo, quantidade)));
@@ -79,20 +79,26 @@ public class ReservaService {
         List<ItemPedido> itens = pedido.entrySet().stream()
                 .map(e -> new ItemPedido(e.getKey(), e.getValue()))
                 .toList();
-        var resposta = new RespostaReserva(evento.ordemId(), reserva.getId(), itens, motivo);
+        var resposta = recusa == null
+                ? new RespostaReserva(evento.ordemId(), reserva.getId(), itens, null, null)
+                : new RespostaReserva(evento.ordemId(), reserva.getId(), itens, recusa.motivo(), recusa.codigoPeca());
         String topico = (status == StatusReserva.RESERVADA) ? TOPICO_RESERVADAS : TOPICO_RECUSADA;
         outbox.save(new Outbox(evento.ordemId(), topico, jsonMapper.writeValueAsString(resposta)));
     }
 
+    /** A primeira peça que impede a reserva. */
+    public record Recusa(String codigoPeca, String motivo) {}
+
     /** null = dá para reservar tudo. */
-    public static String motivoRecusa(Map<String, Integer> pedido, Map<String, Saldo> saldoPorPeca) {
+    public static Recusa recusa(Map<String, Integer> pedido, Map<String, Saldo> saldoPorPeca) {
         for (var e : pedido.entrySet()) {
             Saldo saldo = saldoPorPeca.get(e.getKey());
             if (saldo == null) {
-                return "Peça " + e.getKey() + " não existe no estoque.";
+                return new Recusa(e.getKey(), "Peça " + e.getKey() + " não existe no estoque.");
             }
             if (saldo.getQuantidade() < e.getValue()) {
-                return "Peça " + e.getKey() + ": pedido " + e.getValue() + ", disponível " + saldo.getQuantidade() + ".";
+                return new Recusa(e.getKey(),
+                        "Peça " + e.getKey() + ": pedido " + e.getValue() + ", disponível " + saldo.getQuantidade() + ".");
             }
         }
         return null;
