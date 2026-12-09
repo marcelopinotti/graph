@@ -64,7 +64,9 @@ public class OrderService {
                 savedOrder.getEquipamentoTag(),
                 savedOrder.getStatus().name(),
                 savedOrder.getItens(),
-                savedOrder.getCriadaEm().toString()
+                savedOrder.getCriadaEm().toString(),
+                savedOrder.getMotivoRejeicao()
+
         );
     }
 
@@ -75,7 +77,8 @@ public class OrderService {
                         order.getEquipamentoTag(),
                         order.getStatus().name(),
                         order.getItens(),
-                        order.getCriadaEm().toString()
+                        order.getCriadaEm().toString(),
+                        order.getMotivoRejeicao()
                 ))
                 .orElse(null);
     }
