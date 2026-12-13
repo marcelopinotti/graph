@@ -46,3 +46,7 @@ catalogo:
 kafka:
   topic:
     name: reserva-solicitada
+
+ordem:
+  timeout: PT5M          # PENDING há mais que isso vira REJECTED + reserva-cancelada
+  timeout-check: PT30S   # de quanto em quanto tempo procura ordens vencidas

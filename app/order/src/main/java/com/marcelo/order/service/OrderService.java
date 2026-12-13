@@ -13,11 +13,14 @@ import com.marcelo.order.repository.OrderRepository;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -34,6 +37,9 @@ public class OrderService {
     private final CatalogoClient catalogoClient;
 
     private final OrderPublisher publisher;
+
+    @Value("${ordem.timeout:PT5M}")
+    private Duration timeout = Duration.ofMinutes(5);
 
     public OrderService(OrderRepository repository, CatalogoClient catalogoClient, OrderPublisher publisher) {
         this.repository = repository;
@@ -136,6 +142,23 @@ public class OrderService {
         item.setCodigoPeca(equivalentes.getFirst().codigo());
         log.info("ordem {}: {} trocada por {}", order.getId(), item.getCodigoOriginal(), item.getCodigoPeca());
         publisher.reservaSolicitada(order);
+    }
+
+    // Timeout da saga: ordem PENDING há mais que `timeout` vira REJECTED e avisa o estoque.
+    // ponytail: uma transação pro lote todo; um conflito de versão desfaz o lote e a próxima rodada tenta de novo.
+    @Scheduled(fixedDelayString = "${ordem.timeout-check:PT30S}")
+    @Transactional
+    public void expirarPendentes() {
+        expirarPendentes(OffsetDateTime.now());
+    }
+
+    @Transactional
+    public void expirarPendentes(OffsetDateTime agora) {
+        for (Order order : repository.findByStatusAndCriadaEmBefore(StatusOrder.PENDING, agora.minus(timeout))) {
+            rejeitar(order, "Sem resposta do estoque em " + timeout.toMinutes() + " min.");
+            publisher.reservaCancelada(order);
+            log.info("ordem {}: expirada, reserva cancelada", order.getId());
+        }
     }
 
     private void rejeitar(Order order, String motivo) {

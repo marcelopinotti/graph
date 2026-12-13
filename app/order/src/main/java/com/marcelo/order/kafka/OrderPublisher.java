@@ -35,4 +35,10 @@ public class OrderPublisher {
 
         outbox.save(new Outbox(order.getId(), topic, jsonMapper.writeValueAsString(evento)));
     }
+
+    // O estoque devolve o saldo se chegou a reservar (ex.: a resposta chegou depois do timeout).
+    public void reservaCancelada(Order order) {
+        var evento = new ReservaCancelada(UUID.randomUUID(), order.getId());
+        outbox.save(new Outbox(order.getId(), "reserva-cancelada", jsonMapper.writeValueAsString(evento)));
+    }
 }

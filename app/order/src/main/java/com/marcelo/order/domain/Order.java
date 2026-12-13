@@ -28,6 +28,9 @@ public class Order {
     @Column(name = "motivo_rejeicao", length = 500)
     private String motivoRejeicao;
 
+    @Version
+    private long versao;
+
     @OneToMany(mappedBy = "ordem", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ItemOrder> itens = new ArrayList<>();
 
