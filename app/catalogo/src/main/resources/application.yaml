@@ -19,8 +19,8 @@ spring:
   neo4j:
     uri: bolt://localhost:7687
     authentication:
-      username: ${NEO4J_USERNAME}
-      password: ${NEO4J_PASSWORD}
+      username: ${CATALOGO_NEO4J_USERNAME}
+      password: ${CATALOGO_NEO4J_PASSWORD}
 
 server:
   port: 8081
