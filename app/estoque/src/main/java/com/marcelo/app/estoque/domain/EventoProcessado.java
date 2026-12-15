@@ -26,12 +26,4 @@ public class EventoProcessado {
         this.eventoId = eventoId;
         this.processadoEm = LocalDateTime.now();
     }
-
-    public UUID getEventoId() {
-        return eventoId;
-    }
-
-    public LocalDateTime getProcessadoEm() {
-        return processadoEm;
-    }
 }

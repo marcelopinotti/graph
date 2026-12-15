@@ -3,6 +3,7 @@ package com.marcelo.order.controller;
 import com.marcelo.order.dtos.OrderRequest;
 import com.marcelo.order.dtos.OrderResponse;
 import com.marcelo.order.service.OrderService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,14 +22,12 @@ public class OrderController {
 
     @PostMapping
     public ResponseEntity<OrderResponse> createOrder(@RequestBody OrderRequest request) {
-        OrderResponse response = service.createOrder(request);
-        return ResponseEntity.ok(response);
+        return new ResponseEntity<>(service.createOrder(request), HttpStatus.CREATED);
     }
 
 
     @GetMapping("/{id}")
     public ResponseEntity<OrderResponse> getOrderById(@PathVariable UUID id) {
-        OrderResponse response = service.findOrderById(id);
-        return ResponseEntity.ok(response);
+        return new ResponseEntity<>(service.findOrderById(id), HttpStatus.OK);
     }
 }

@@ -24,7 +24,6 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -38,7 +37,7 @@ public class OrderService {
 
     private final OrderPublisher publisher;
 
-    @Value("${ordem.timeout:PT5M}")
+    @Value("${ordem.timeout}")
     private Duration timeout = Duration.ofMinutes(5);
 
     public OrderService(OrderRepository repository, CatalogoClient catalogoClient, OrderPublisher publisher) {
@@ -66,44 +65,18 @@ public class OrderService {
         }
         Order savedOrder = repository.save(entity);
         publisher.reservaSolicitada(savedOrder);
-        return new OrderResponse(
-                savedOrder.getId(),
-                savedOrder.getEquipamentoTag(),
-                savedOrder.getStatus().name(),
-                savedOrder.getItens(),
-                savedOrder.getCriadaEm().toString(),
-                savedOrder.getMotivoRejeicao()
-
-        );
+        return OrderResponse.of(savedOrder);
     }
 
     public OrderResponse findOrderById(UUID id) {
         return repository.findById(id)
-                .map(order -> new OrderResponse(
-                        order.getId(),
-                        order.getEquipamentoTag(),
-                        order.getStatus().name(),
-                        order.getItens(),
-                        order.getCriadaEm().toString(),
-                        order.getMotivoRejeicao()
-                ))
+                .map(OrderResponse::of)
                 .orElse(null);
     }
 
 
-    public PecaDto buscarPeca(String codigo) {
-        Optional<PecaDto> peca = catalogoClient.getPeca(codigo);
-        return peca.orElseThrow(() -> new RuntimeException("Peça não encontrada"));
-    }
 
 
-   public List<PecaDto> buscarEquivalentes(String codigo) {
-        Optional<PecaDto> peca = catalogoClient.getPeca(codigo);
-        if (peca.isPresent()) {
-            return peca.get().equivalentes();
-        }
-        return List.of();
-    }
 
     // aprovar ou rejeitar
 
@@ -133,7 +106,7 @@ public class OrderService {
             rejeitar(order, resposta.motivo() + " Equivalente " + item.getCodigoPeca() + " também sem saldo.");
             return;
         }
-        List<PecaDto> equivalentes = buscarEquivalentes(item.getCodigoPeca());
+        List<PecaDto> equivalentes = catalogoClient.getPeca(item.getCodigoPeca()).map(PecaDto::equivalentes).orElse(List.of());
         if (equivalentes == null || equivalentes.isEmpty()) {
             rejeitar(order, resposta.motivo() + " Sem peça equivalente.");
             return;

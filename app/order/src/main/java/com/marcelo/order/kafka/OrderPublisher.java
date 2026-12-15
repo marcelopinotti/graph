@@ -3,7 +3,6 @@ package com.marcelo.order.kafka;
 import com.marcelo.order.domain.Order;
 import com.marcelo.order.domain.Outbox;
 import com.marcelo.order.repository.OutboxRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -18,8 +17,6 @@ public class OrderPublisher {
     private final JsonMapper jsonMapper;
 
 
-    @Value("${kafka.topic.name}")
-    private String topic;
 
     public OrderPublisher(OutboxRepository outbox, JsonMapper jsonMapper) {
         this.outbox = outbox;
@@ -33,7 +30,7 @@ public class OrderPublisher {
                 .toList();
         var evento = new ReservaSolicitada(UUID.randomUUID(), order.getId(), itens);
 
-        outbox.save(new Outbox(order.getId(), topic, jsonMapper.writeValueAsString(evento)));
+        outbox.save(new Outbox(order.getId(), "reserva-solicitada", jsonMapper.writeValueAsString(evento)));
     }
 
     // O estoque devolve o saldo se chegou a reservar (ex.: a resposta chegou depois do timeout).

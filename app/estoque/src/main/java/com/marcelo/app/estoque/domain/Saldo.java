@@ -44,8 +44,4 @@ public class Saldo {
     public void setQuantidade(Integer quantidade) {
         this.quantidade = quantidade;
     }
-
-    public Long getVersao() {
-        return versao;
-    }
 }

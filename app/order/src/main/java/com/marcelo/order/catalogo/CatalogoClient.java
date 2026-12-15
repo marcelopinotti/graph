@@ -2,8 +2,10 @@ package com.marcelo.order.catalogo;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.graphql.client.HttpSyncGraphQlClient;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 
 import java.util.Optional;
 
@@ -17,8 +19,8 @@ public class CatalogoClient {
     private final HttpSyncGraphQlClient graphQl;
 
 
-    CatalogoClient(HttpSyncGraphQlClient graphQl) {
-        this.graphQl = graphQl;
+    CatalogoClient(RestClient.Builder builder, @Value("${catalogo.graphql.url}") String url) {
+        this.graphQl = HttpSyncGraphQlClient.create(builder.baseUrl(url).build());
     }
     public Optional<PecaDto> getPeca(String codigo) {
         log.info(">>> order -> catalogo: consultando peça {}", codigo);
