@@ -2,11 +2,14 @@ package com.marcelo.order.kafka;
 
 import com.marcelo.order.domain.Outbox;
 import com.marcelo.order.repository.OutboxRepository;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+
+import java.nio.charset.StandardCharsets;
 
 
 @Component
@@ -28,7 +31,11 @@ public class OutboxRelay {
 
         for (Outbox evento : outbox.findPending()) {
             try {
-                kafkaTemplate.send(evento.getTopico(), evento.getAggregateId().toString(), evento.getPayload()).get();
+                var record = new ProducerRecord<>(evento.getTopico(), evento.getAggregateId().toString(), evento.getPayload());
+                if (evento.getTraceparent() != null) {
+                    record.headers().add("traceparent", evento.getTraceparent().getBytes(StandardCharsets.UTF_8));
+                }
+                kafkaTemplate.send(record).get();
             } catch (Exception e) {
 
                 log.warn("falha ao publicar outbox {}: {}", evento.getId(), e.getMessage());

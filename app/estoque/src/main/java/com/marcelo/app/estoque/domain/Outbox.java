@@ -1,5 +1,7 @@
 package com.marcelo.app.estoque.domain;
 
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -30,6 +32,10 @@ public class Outbox {
     @Column(name = "criada_em", nullable = false)
     private LocalDateTime criadaEm;
 
+    // W3C traceparent do span que gravou o evento: o relay manda no header e o consumidor continua o mesmo trace.
+    @Column(length = 55)
+    private String traceparent;
+
     @Column(name = "publicada_em")
     private LocalDateTime publicadaEm;
 
@@ -42,6 +48,7 @@ public class Outbox {
         this.topico = topico;
         this.payload = payload;
         this.criadaEm = LocalDateTime.now();
+        this.traceparent = traceparentAtual();
     }
 
     public void marcarPublicada() {
@@ -68,7 +75,12 @@ public class Outbox {
         return criadaEm;
     }
 
-    public LocalDateTime getPublicadaEm() {
-        return publicadaEm;
+    public String getTraceparent() {
+        return traceparent;
+    }
+
+    private static String traceparentAtual() {
+        SpanContext ctx = Span.current().getSpanContext();
+        return ctx.isValid() ? "00-" + ctx.getTraceId() + "-" + ctx.getSpanId() + "-" + ctx.getTraceFlags().asHex() : null;
     }
 }

@@ -1,5 +1,7 @@
 package com.marcelo.order.domain;
 
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -32,6 +34,10 @@ public class Outbox {
     private OffsetDateTime criadaEm;
 
 
+    // W3C traceparent do span que gravou o evento: o relay manda no header e o consumidor continua o mesmo trace.
+    @Column(length = 55)
+    private String traceparent;
+
     @Column(name = "publicada_em")
     private OffsetDateTime publicadaEm;
 
@@ -45,6 +51,7 @@ public class Outbox {
         this.topico = topico;
         this.payload = payload;
         this.criadaEm = OffsetDateTime.now();
+        this.traceparent = traceparentAtual();
     }
 
 
@@ -72,7 +79,12 @@ public class Outbox {
         return criadaEm;
     }
 
-    public OffsetDateTime getPublicadaEm() {
-        return publicadaEm;
+    public String getTraceparent() {
+        return traceparent;
+    }
+
+    private static String traceparentAtual() {
+        SpanContext ctx = Span.current().getSpanContext();
+        return ctx.isValid() ? "00-" + ctx.getTraceId() + "-" + ctx.getSpanId() + "-" + ctx.getTraceFlags().asHex() : null;
     }
 }

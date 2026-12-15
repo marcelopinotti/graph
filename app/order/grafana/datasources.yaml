@@ -1,0 +1,12 @@
+# Provisionado no start do Grafana: métricas do Prometheus e traces do Jaeger.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+  - name: Jaeger
+    type: jaeger
+    uid: jaeger
+    url: http://jaeger:16686

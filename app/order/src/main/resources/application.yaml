@@ -18,6 +18,8 @@ spring:
   kafka:
     consumer:
       group-id: order-group
+    listener:
+      observation-enabled: true   # continua o trace do traceparent que chega no header
     bootstrap-servers: localhost:9092
 
   flyway:
@@ -43,10 +45,25 @@ catalogo:
   graphql:
     url: http://localhost:8081/graphql
 
-kafka:
-  topic:
-    name: reserva-solicitada
 
 ordem:
   timeout: PT5M          # PENDING há mais que isso vira REJECTED + reserva-cancelada
   timeout-check: PT30S   # de quanto em quanto tempo procura ordens vencidas
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0                 # dev: guarda todo trace (padrão é 0.1)
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/traces           # Jaeger
+  otlp:
+    metrics:
+      export:
+        url: http://localhost:9090/api/v1/otlp/v1/metrics    # Prometheus
+        step: 10s
+  observations:
+    enable:
+      "[tasks.scheduled]": false       # relays rodam a cada 1s; sem isso o Jaeger enche de traces vazios
