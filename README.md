@@ -15,6 +15,10 @@ Cada serviço tem o próprio banco, então não existe uma transação única qu
   <img src="https://img.shields.io/badge/Flyway-CC0200?logo=flyway&logoColor=white" alt="Flyway">
   <img src="https://img.shields.io/badge/Testcontainers-291A3F?logo=testcontainers&logoColor=white" alt="Testcontainers">
   <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/OpenTelemetry-000000?logo=opentelemetry&logoColor=white" alt="OpenTelemetry">
+  <img src="https://img.shields.io/badge/Jaeger-66CFE3?logo=jaeger&logoColor=white" alt="Jaeger">
+  <img src="https://img.shields.io/badge/Prometheus-E6522C?logo=prometheus&logoColor=white" alt="Prometheus">
+  <img src="https://img.shields.io/badge/Grafana-F46800?logo=grafana&logoColor=white" alt="Grafana">
 </p>
 
 ---
@@ -26,6 +30,7 @@ Cada serviço tem o próprio banco, então não existe uma transação única qu
 - [Serviços](#serviços)
 - [Eventos](#eventos)
 - [Decisões técnicas](#decisões-técnicas)
+- [Observabilidade](#observabilidade)
 - [Como rodar](#como-rodar)
 - [Testando o fluxo](#testando-o-fluxo)
 - [Testes automatizados](#testes-automatizados)
@@ -68,9 +73,9 @@ sequenceDiagram
 | Situação | O que acontece |
 |---|---|
 | Sem saldo | O estoque publica `reserva-recusada` com o motivo. O order consulta o catálogo atrás de uma equivalente e, se achar, pede a reserva de novo com a peça trocada (uma tentativa por peça). Se não achar, a ordem vira `REJECTED`. |
-| Timeout | Ordem em `PENDING` há mais de X minutos vira `REJECTED` e publica `reserva-cancelada`. |
-| Cancelada depois de reservada | O order publica `reserva-cancelada` e o estoque devolve o saldo. O tratamento é idempotente. |
-| Mensagem com erro | Depois das tentativas, ela vai para `<tópico>.DLT` em vez de se perder. |
+| Timeout | Ordem em `PENDING` há mais de 5 minutos (`ordem.timeout`) vira `REJECTED` e publica `reserva-cancelada`. |
+| Cancelada depois de reservada | O order publica `reserva-cancelada` e o estoque devolve o saldo. O tratamento é idempotente. Se o cancelamento chegar antes da reserva, o estoque grava um marcador `CANCELADA` e ignora o pedido atrasado. |
+| Mensagem com erro | O consumidor tenta 3 vezes, com 1 s entre as tentativas. Se continuar falhando, a mensagem vai para `<tópico>-dlt` e o consumo segue. JSON inválido vai direto, sem repetir. |
 
 Estados da ordem: `PENDING → APPROVED | REJECTED`.
 
@@ -90,6 +95,9 @@ Infraestrutura local:
 | PostgreSQL | 5433 |
 | MySQL | 3307 |
 | Neo4j | 7474 (browser) · 7687 (bolt) |
+| Jaeger | 16686 (UI) · 4318 (OTLP) |
+| Prometheus | 9090 |
+| Grafana | 3000 |
 
 ## Eventos
 
@@ -98,9 +106,11 @@ Infraestrutura local:
 | `reserva-solicitada` | order | estoque (`estoque-group`) | `eventoId`, `ordemId`, `itens[]` |
 | `pecas-reservadas` | estoque | order (`order-group`) | `ordemId`, `reservaId`, `itens[]` |
 | `reserva-recusada` | estoque | order (`order-group`) | `ordemId`, `reservaId`, `itens[]`, `motivo` |
-| `reserva-cancelada` | order | estoque (`estoque-group`) | `ordemId` |
+| `reserva-cancelada` | order | estoque (`estoque-group`) | `eventoId`, `ordemId` |
 
 A chave das mensagens é o `ordemId`. Com isso, todos os eventos de uma mesma ordem caem na mesma partição e chegam em ordem.
+
+Cada tópico consumido tem uma DLT com o sufixo `-dlt` (por exemplo `reserva-solicitada-dlt`), criada na primeira mensagem que falha. A mensagem chega lá com os headers originais e os do erro (`kafka_dlt-exception-message` e outros).
 
 ## Decisões técnicas
 
@@ -116,6 +126,22 @@ A chave das mensagens é o `ordemId`. Com isso, todos os eventos de uma mesma or
 
 **Um consumer group por serviço.** Cada serviço lê os tópicos que lhe interessam no seu próprio group. Instâncias do mesmo serviço dividem as partições, e serviços diferentes recebem cada um sua cópia.
 
+**DLT em vez de repetir para sempre.** Sem isso, uma mensagem que nunca vai ser processada (JSON quebrado, bug) é repetida 10 vezes seguidas e depois só aparece no log, perdida. Com a DLT, ela vai para `<tópico>-dlt`, onde dá para inspecionar e reenviar depois. A ordem afetada cai no timeout e vira `REJECTED`.
+
+## Observabilidade
+
+Os três serviços usam o starter de OpenTelemetry do Spring Boot e mandam traces e métricas via OTLP.
+
+| Ferramenta | Endereço | Papel |
+|---|---|---|
+| Jaeger | http://localhost:16686 | Guarda os traces. Mostra o caminho de uma ordem, com o tempo de cada passo. |
+| Prometheus | http://localhost:9090 | Recebe as métricas a cada 10 s (requisições HTTP, consumo do Kafka, JVM). |
+| Grafana | http://localhost:3000 | Consulta os dois. Prometheus e Jaeger já vêm cadastrados como fontes de dados (use o Explore). |
+
+O relay da outbox publica em outra thread, um segundo depois da requisição, e ali o trace se perderia. Por isso o `traceparent` é gravado numa coluna da outbox na mesma transação do evento, e o relay o envia no header da mensagem. O consumidor continua o mesmo trace, e a saga inteira (`POST /orders` → catálogo → Kafka → estoque → Kafka → order) aparece num trace só no Jaeger.
+
+Em desenvolvimento todo trace é guardado (`management.tracing.sampling.probability: 1.0`). Em produção, baixe esse valor.
+
 ## Como rodar
 
 **Pré-requisitos:** JDK 25 e Docker.
@@ -123,7 +149,7 @@ A chave das mensagens é o `ordemId`. Com isso, todos os eventos de uma mesma or
 1. Suba a infraestrutura:
 
    ```bash
-   docker compose -f app/order/compose.yaml up -d      # PostgreSQL + Kafka
+   docker compose -f app/order/compose.yaml up -d      # PostgreSQL + Kafka + Jaeger + Prometheus + Grafana
    docker compose -f app/estoque/compose.yaml up -d    # MySQL
    docker compose -f app/catalogo/compose.yaml up -d   # Neo4j
    ```
@@ -176,19 +202,38 @@ docker compose -f app/order/compose.yaml exec kafka \
   --topic pecas-reservadas --from-beginning
 ```
 
+Para ver uma mensagem cair na DLT, publique um JSON inválido e leia `reserva-solicitada-dlt`:
+
+```bash
+docker compose -f app/order/compose.yaml exec kafka sh -c \
+  'echo "{quebrado" | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic reserva-solicitada'
+docker compose -f app/order/compose.yaml exec kafka \
+  /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+  --topic reserva-solicitada-dlt --from-beginning --property print.headers=true
+```
+
+Para ver o caminho de uma ordem, abra o Jaeger em http://localhost:16686, escolha o serviço `order` e abra o trace do `POST /orders`.
+
 ## Testes automatizados
 
 ```bash
 cd app/<serviço> && ./mvnw test
 ```
 
-Os testes de integração usam **Testcontainers**: sobem PostgreSQL, MySQL, Neo4j e Kafka de verdade em containers. O Docker precisa estar rodando.
+Os testes de integração (`*ApplicationTests` e `ReservaSolicitadaTest`) usam **Testcontainers**: sobem PostgreSQL, MySQL, Neo4j e Kafka de verdade em containers. O Docker precisa estar rodando.
+
+Os testes de unidade (saldo, cancelamento, recusa, timeout e DLT) rodam sem Docker:
+
+```bash
+cd app/<serviço> && ./mvnw test -Dtest='!*ApplicationTests,!ReservaSolicitadaTest' -Dsurefire.failIfNoSpecifiedTests=false
+```
 
 ## Estrutura do repositório
 
 ```
 app/
 ├── order/      # ordem de manutenção · REST · PostgreSQL · produtor/consumidor Kafka
+│               # compose.yaml também sobe Kafka, Jaeger, Prometheus e Grafana
 ├── catalogo/   # catálogo técnico · GraphQL · Neo4j
 └── estoque/    # reserva de peças · MySQL · produtor/consumidor Kafka
 ```
