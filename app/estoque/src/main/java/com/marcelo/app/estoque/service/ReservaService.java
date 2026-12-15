@@ -6,9 +6,7 @@ import com.marcelo.app.estoque.domain.Outbox;
 import com.marcelo.app.estoque.domain.Reserva;
 import com.marcelo.app.estoque.domain.Saldo;
 import com.marcelo.app.estoque.domain.StatusReserva;
-import com.marcelo.app.estoque.dtos.EventoPedido;
-import com.marcelo.app.estoque.dtos.ItemPedido;
-import com.marcelo.app.estoque.dtos.RespostaReserva;
+import com.marcelo.app.estoque.dtos.*;
 import com.marcelo.app.estoque.repository.EventoProcessadoRepository;
 import com.marcelo.app.estoque.repository.OutboxRepository;
 import com.marcelo.app.estoque.repository.ReservaRepository;
@@ -20,6 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -49,10 +48,12 @@ public class ReservaService {
     public void reservar(EventoPedido evento) {
         validar(evento);
 
-        if (eventosProcessados.existsById(evento.eventoId())) {
+        if (jaProcessado(evento.eventoId())) {
             return;
         }
-        eventosProcessados.save(new EventoProcessado(evento.eventoId()));
+        if (reservas.existsByOrdemIdAndStatus(evento.ordemId(), StatusReserva.CANCELADA)) {
+            return;
+        }
 
         // A mesma peça pode vir em mais de uma linha: soma antes de comparar com o saldo.
         Map<String, Integer> pedido = evento.itens().stream()
@@ -86,8 +87,45 @@ public class ReservaService {
         outbox.save(new Outbox(evento.ordemId(), topico, jsonMapper.writeValueAsString(resposta)));
     }
 
-    /** A primeira peça que impede a reserva. */
-    public record Recusa(String codigoPeca, String motivo) {}
+    /**
+     * Compensação: devolve o saldo das reservas RESERVADA da ordem e as marca CANCELADA.
+     * Sem reserva ainda, grava uma CANCELADA vazia para o reservar() recusar o pedido que chegar depois.
+     */
+    @Transactional
+    public void cancelar(ReservaCancelada evento) {
+        if (evento == null || evento.eventoId() == null || evento.ordemId() == null) {
+            throw new IllegalArgumentException("Evento sem eventoId ou ordemId.");
+        }
+        if (jaProcessado(evento.eventoId())) {
+            return;
+        }
+
+        List<Reserva> reservadas = reservas.findByOrdemIdAndStatus(evento.ordemId(), StatusReserva.RESERVADA);
+        if (reservadas.isEmpty()) {
+            if (!reservas.existsByOrdemIdAndStatus(evento.ordemId(), StatusReserva.CANCELADA)) {
+                reservas.save(new Reserva(evento.ordemId(), StatusReserva.CANCELADA));
+            }
+            return;
+        }
+        for (Reserva reserva : reservadas) {
+            for (ItemReserva item : reserva.getItens()) {
+                Saldo saldo = saldos.findById(item.getCodigoPeca()).orElseThrow(
+                        () -> new IllegalStateException("Saldo de " + item.getCodigoPeca() + " sumiu."));
+                saldo.setQuantidade(saldo.getQuantidade() + item.getQuantidade());
+            }
+            reserva.setStatus(StatusReserva.CANCELADA);
+        }
+    }
+
+    /** Grava o eventoId; true se ele já tinha sido processado (entrega repetida do Kafka). */
+    private boolean jaProcessado(UUID eventoId) {
+        if (eventosProcessados.existsById(eventoId)) {
+            return true;
+        }
+        eventosProcessados.save(new EventoProcessado(eventoId));
+        return false;
+    }
+
 
     /** null = dá para reservar tudo. */
     public static Recusa recusa(Map<String, Integer> pedido, Map<String, Saldo> saldoPorPeca) {

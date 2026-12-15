@@ -2,6 +2,7 @@ package com.marcelo.app.estoque.kafka;
 
 
 import com.marcelo.app.estoque.dtos.EventoPedido;
+import com.marcelo.app.estoque.dtos.ReservaCancelada;
 import com.marcelo.app.estoque.service.ReservaService;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -17,14 +18,14 @@ public class KafkaConsumer {
         this.jsonMapper = jsonMapper;
         this.reservaService = reservaService;
     }
-    @KafkaListener(topics = "${kafka.topic.name}")
+    @KafkaListener(topics = "reserva-solicitada")
     public void consume(String message) {
-        try {
-            EventoPedido evento = jsonMapper.readValue(message, EventoPedido.class);
-            reservaService.reservar(evento);
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Não foi possível processar o evento de pedido", e);
-        }
+        reservaService.reservar(jsonMapper.readValue(message, EventoPedido.class));
+    }
+
+    @KafkaListener(topics = "reserva-cancelada")
+    public void cancelar(String message) {
+        reservaService.cancelar(jsonMapper.readValue(message, ReservaCancelada.class));
     }
 
 }
