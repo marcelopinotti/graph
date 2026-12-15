@@ -144,31 +144,44 @@ Em desenvolvimento todo trace é guardado (`management.tracing.sampling.probabil
 
 ## Como rodar
 
-**Pré-requisitos:** JDK 25 e Docker.
+**Pré-requisitos:** Docker. Para rodar os serviços fora do Docker, também JDK 25.
 
-1. Suba a infraestrutura:
+O `compose.yaml` da raiz faz `include` dos composes de cada microsserviço. Cada um traz o seu banco e um serviço da aplicação, buildado pelo `Dockerfile` da pasta. As aplicações ficam no profile `app`, então só sobem quando você passa `--profile app`. Rode os comandos a partir da raiz do repositório.
 
-   ```bash
-   docker compose -f app/order/compose.yaml up -d      # PostgreSQL + Kafka + Jaeger + Prometheus + Grafana
-   docker compose -f app/estoque/compose.yaml up -d    # MySQL
-   docker compose -f app/catalogo/compose.yaml up -d   # Neo4j
-   ```
+**Tudo no Docker** (infraestrutura e os três serviços):
 
-2. Suba os serviços, cada um num terminal. O Flyway cria as tabelas na subida.
+```bash
+docker compose --profile app up -d --build   # sobe tudo
+docker compose --profile app down            # derruba tudo
+docker compose --profile app down -v         # derruba e apaga os dados (volumes)
+```
 
-   ```bash
-   cd app/catalogo && ./mvnw spring-boot:run -Dspring-boot.run.arguments=--spring.docker.compose.enabled=false
-   cd app/estoque  && ./mvnw spring-boot:run -Dspring-boot.run.arguments=--spring.docker.compose.enabled=false
-   cd app/order    && ./mvnw spring-boot:run -Dspring-boot.run.arguments=--spring.docker.compose.enabled=false
-   ```
+**Só a infraestrutura**, com os serviços rodando pela IDE ou pelo Maven:
 
-3. Coloque saldo no estoque:
+```bash
+docker compose up -d     # PostgreSQL, MySQL, Neo4j, Kafka, Jaeger, Prometheus e Grafana
+docker compose down
+```
 
-   ```bash
-   docker compose -f app/estoque/compose.yaml exec mysql \
-     mysql -uroot -proot estoque \
-     -e "INSERT INTO saldo (codigo_peca, quantidade) VALUES ('P-001', 10), ('P-002', 5);"
-   ```
+Depois suba os serviços, cada um num terminal. O Flyway cria as tabelas na subida.
+
+```bash
+cd app/catalogo && ./mvnw spring-boot:run -Dspring-boot.run.arguments=--spring.docker.compose.enabled=false
+cd app/estoque  && ./mvnw spring-boot:run -Dspring-boot.run.arguments=--spring.docker.compose.enabled=false
+cd app/order    && ./mvnw spring-boot:run -Dspring-boot.run.arguments=--spring.docker.compose.enabled=false
+```
+
+O Kafka tem dois listeners: `localhost:9092` para quem roda na máquina e `kafka:19092` para os containers.
+
+Para acompanhar os logs dos serviços: `docker compose logs -f order estoque catalogo`.
+
+Por fim, coloque saldo no estoque:
+
+```bash
+docker compose exec mysql \
+  mysql -uroot -proot estoque \
+  -e "INSERT INTO saldo (codigo_peca, quantidade) VALUES ('P-001', 10), ('P-002', 5);"
+```
 
 ## Testando o fluxo
 
@@ -197,7 +210,7 @@ Acompanhe a ordem com `GET localhost:8080/orders/{id}`. Uma peça que não exist
 Para ver a resposta do estoque direto no Kafka:
 
 ```bash
-docker compose -f app/order/compose.yaml exec kafka \
+docker compose exec kafka \
   /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
   --topic pecas-reservadas --from-beginning
 ```
@@ -205,9 +218,9 @@ docker compose -f app/order/compose.yaml exec kafka \
 Para ver uma mensagem cair na DLT, publique um JSON inválido e leia `reserva-solicitada-dlt`:
 
 ```bash
-docker compose -f app/order/compose.yaml exec kafka sh -c \
+docker compose exec kafka sh -c \
   'echo "{quebrado" | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic reserva-solicitada'
-docker compose -f app/order/compose.yaml exec kafka \
+docker compose exec kafka \
   /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
   --topic reserva-solicitada-dlt --from-beginning --property print.headers=true
 ```
@@ -236,7 +249,10 @@ app/
 │               # compose.yaml também sobe Kafka, Jaeger, Prometheus e Grafana
 ├── catalogo/   # catálogo técnico · GraphQL · Neo4j
 └── estoque/    # reserva de peças · MySQL · produtor/consumidor Kafka
+compose.yaml    # include dos três composes: sobe tudo de uma vez
 ```
+
+Cada serviço tem `Dockerfile` e `compose.yaml` próprios.
 
 Os três serviços seguem a mesma divisão de pacotes: `domain`, `repository`, `service`, `kafka`, `dtos`.
 
