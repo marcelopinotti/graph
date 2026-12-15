@@ -1,4 +1,31 @@
 services:
+  order:
+    build: .
+    profiles: [app]       # fora do 'up' que o Spring Boot faz ao rodar pela IDE
+    env_file: ../../.env
+    restart: on-failure   # tenta de novo enquanto banco/kafka ainda estão subindo
+    environment:
+      SPRING_DOCKER_COMPOSE_ENABLED: 'false'
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://prometheus:9090/api/v1/otlp/v1/metrics
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/order
+      CATALOGO_GRAPHQL_URL: http://catalogo:8081/graphql
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_started
+      kafka:
+        condition: service_started
+      jaeger:
+        condition: service_started
+      prometheus:
+        condition: service_started
+      catalogo:
+        condition: service_started
+        required: false
+
   postgres:
     image: 'postgres:latest'
     environment:
@@ -11,6 +38,19 @@ services:
 
   kafka:
     image: 'apache/kafka:4.3.1'
+    # Dois listeners: localhost:9092 para apps rodando na IDE, kafka:19092 para apps em container.
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,DOCKER://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,DOCKER://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
     ports:
       - '9092:9092'
     volumes:

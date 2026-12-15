@@ -1,4 +1,28 @@
 services:
+  estoque:
+    build: .
+    profiles: [app]       # fora do 'up' que o Spring Boot faz ao rodar pela IDE
+    env_file: ../../.env
+    restart: on-failure   # tenta de novo enquanto banco/kafka ainda estão subindo
+    environment:
+      SPRING_DOCKER_COMPOSE_ENABLED: 'false'
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://prometheus:9090/api/v1/otlp/v1/metrics
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/estoque
+    depends_on:
+      mysql:
+        condition: service_started
+      kafka:
+        condition: service_started
+        required: false
+      jaeger:
+        condition: service_started
+        required: false
+      prometheus:
+        condition: service_started
+        required: false
+
   mysql:
     image: 'mysql:8.4'
     env_file: ../../.env

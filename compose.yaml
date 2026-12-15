@@ -1,0 +1,4 @@
+include:
+  - app/catalogo/compose.yaml
+  - app/estoque/compose.yaml
+  - app/order/compose.yaml
