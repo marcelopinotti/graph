@@ -121,6 +121,22 @@ public class OrderService {
                 curto(order.getId()), item.getCodigoOriginal(), item.getCodigoPeca(), itens(order));
     }
 
+    // Compensação a pedido: o estoque devolve o saldo que tiver debitado para a ordem.
+    // PENDING também pode: se a reserva chegar depois, o estoque já tem o marcador e ignora.
+    @Transactional
+    public OrderResponse cancelar(UUID ordemId) {
+        Order order = repository.findById(ordemId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ordem não encontrada."));
+        if (order.getStatus() == StatusOrder.REJECTED || order.getStatus() == StatusOrder.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ordem já está " + order.getStatus() + ".");
+        }
+        log.info("SAGA ordem={} | cancelada ({} → CANCELLED) | → reserva-cancelada (o estoque devolve o saldo)",
+                curto(ordemId), order.getStatus());
+        order.setStatus(StatusOrder.CANCELLED);
+        publisher.reservaCancelada(order);
+        return OrderResponse.of(order);
+    }
+
     // Timeout da saga: ordem PENDING há mais que `timeout` vira REJECTED e avisa o estoque.
     // ponytail: uma transação pro lote todo; um conflito de versão desfaz o lote e a próxima rodada tenta de novo.
     @Scheduled(fixedDelayString = "${ordem.timeout-check:PT30S}")

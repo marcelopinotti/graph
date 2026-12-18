@@ -26,6 +26,12 @@ public class OrderController {
     }
 
 
+    // Dispara a compensação da saga: reserva-cancelada
+    @PostMapping("/{id}/cancelar")
+    public ResponseEntity<OrderResponse> cancelar(@PathVariable UUID id) {
+        return new ResponseEntity<>(service.cancelar(id), HttpStatus.OK);
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<OrderResponse> getOrderById(@PathVariable UUID id) {
         return new ResponseEntity<>(service.findOrderById(id), HttpStatus.OK);
