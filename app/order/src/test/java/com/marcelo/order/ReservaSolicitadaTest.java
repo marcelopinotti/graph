@@ -68,8 +68,10 @@ class ReservaSolicitadaTest {
             System.out.println("MENSAGEM: key=" + registro.key() + " value=" + registro.value());
             assertThat(registro.key()).isEqualTo(ordem.id().toString());
             // compara como JSON, não como texto: o JSONB do Postgres reordena chaves e muda espaços
-            assertThat(jsonMapper.readTree(registro.value())).isEqualTo(jsonMapper.readTree(
-                    "{\"ordemId\":\"" + ordem.id() + "\",\"itens\":[{\"codigoPeca\":\"P1\",\"quantidade\":2}]}"));
+            var json = jsonMapper.readTree(registro.value());
+            assertThat(json.get("eventoId")).isNotNull();   // aleatório; o estoque usa para ignorar entrega repetida
+            assertThat(json.get("ordemId").asString()).isEqualTo(ordem.id().toString());
+            assertThat(json.get("itens")).isEqualTo(jsonMapper.readTree("[{\"codigoPeca\":\"P1\",\"quantidade\":2}]"));
         }
         assertThat(outbox.findPending()).isEmpty();
     }
