@@ -23,7 +23,7 @@ public class CatalogoClient {
         this.graphQl = HttpSyncGraphQlClient.create(builder.baseUrl(url).build());
     }
     public Optional<PecaDto> getPeca(String codigo) {
-        log.info(">>> order -> catalogo: consultando peça {}", codigo);
+        log.debug(">>> order -> catalogo: consultando peça {}", codigo);
         Optional<PecaDto> peca = Optional.ofNullable(
                 graphQl.document("""
                                 query($codigo: ID!) {
@@ -37,7 +37,7 @@ public class CatalogoClient {
                         .variable("codigo", codigo)
                         .retrieveSync("peca")
                         .toEntity(PecaDto.class));
-        log.info("<<< catalogo -> order: peça {} {}", codigo, peca.isPresent() ? "encontrada" : "NÃO encontrada");
+        log.debug("<<< catalogo -> order: peça {} {}", codigo, peca.isPresent() ? "encontrada" : "NÃO encontrada");
         return peca;
     }
 

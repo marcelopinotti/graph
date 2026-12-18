@@ -65,6 +65,7 @@ public class OrderService {
         }
         Order savedOrder = repository.save(entity);
         publisher.reservaSolicitada(savedOrder);
+        log.info("SAGA ordem={} | PENDING | → reserva-solicitada {}", curto(savedOrder.getId()), itens(savedOrder));
         return OrderResponse.of(savedOrder);
     }
 
@@ -85,6 +86,7 @@ public class OrderService {
         Order order = pendente(ordemId);
         if (order == null) return;
         order.setStatus(StatusOrder.APPROVED);
+        log.info("SAGA ordem={} | ← pecas-reservadas | APPROVED", curto(ordemId));
     }
 
     // Sem saldo: troca a peça que faltou pela primeira equivalente e pede a reserva de novo.
@@ -93,13 +95,14 @@ public class OrderService {
     public void reservaRecusada(RespostaReserva resposta) {
         Order order = pendente(resposta.ordemId());
         if (order == null) return;
+        log.info("SAGA ordem={} | ← reserva-recusada | {}", curto(order.getId()), resposta.motivo());
 
         ItemOrder item = order.getItens().stream()
                 .filter(i -> i.getCodigoPeca().equals(resposta.codigoPecaFaltante()))
                 .findFirst().orElse(null);
         if (item == null) {
             // a peça não está mais na ordem: resposta de uma tentativa anterior (ou duplicada)
-            log.info("ordem {}: recusa de {} ignorada, peça já trocada", order.getId(), resposta.codigoPecaFaltante());
+            log.info("SAGA ordem={} | recusa de {} ignorada, peça já trocada", curto(order.getId()), resposta.codigoPecaFaltante());
             return;
         }
         if (item.getCodigoOriginal() != null) {
@@ -113,8 +116,9 @@ public class OrderService {
         }
         item.setCodigoOriginal(item.getCodigoPeca());
         item.setCodigoPeca(equivalentes.getFirst().codigo());
-        log.info("ordem {}: {} trocada por {}", order.getId(), item.getCodigoOriginal(), item.getCodigoPeca());
         publisher.reservaSolicitada(order);
+        log.info("SAGA ordem={} | troca {} pela equivalente {} | → reserva-solicitada {}",
+                curto(order.getId()), item.getCodigoOriginal(), item.getCodigoPeca(), itens(order));
     }
 
     // Timeout da saga: ordem PENDING há mais que `timeout` vira REJECTED e avisa o estoque.
@@ -130,21 +134,37 @@ public class OrderService {
         for (Order order : repository.findByStatusAndCriadaEmBefore(StatusOrder.PENDING, agora.minus(timeout))) {
             rejeitar(order, "Sem resposta do estoque em " + timeout.toMinutes() + " min.");
             publisher.reservaCancelada(order);
-            log.info("ordem {}: expirada, reserva cancelada", order.getId());
+            log.info("SAGA ordem={} | timeout | → reserva-cancelada (o estoque devolve o que tiver debitado)", curto(order.getId()));
         }
     }
 
     private void rejeitar(Order order, String motivo) {
         order.setStatus(StatusOrder.REJECTED);
         order.setMotivoRejeicao(motivo);
+        log.info("SAGA ordem={} | REJECTED | {}", curto(order.getId()), motivo);
     }
 
     private Order pendente(UUID ordemId) {
         Order order = repository.findById(ordemId).orElse(null);
         if (order == null) {
-            log.warn("ordem {} não encontrada, resposta ignorada", ordemId);
+            log.warn("SAGA ordem={} | não encontrada, resposta ignorada", curto(ordemId));
             return null;
         }
-        return order.getStatus() == StatusOrder.PENDING ? order : null;
+        if (order.getStatus() != StatusOrder.PENDING) {
+            log.info("SAGA ordem={} | resposta do estoque ignorada: ordem já está {}", curto(ordemId), order.getStatus());
+            return null;
+        }
+        return order;
+    }
+
+    // Só os 8 primeiros caracteres do UUID: dá para ler e seguir no log; o id inteiro está no GET /orders.
+    private static String curto(UUID id) {
+        return id.toString().substring(0, 8);
+    }
+
+    private static String itens(Order order) {
+        return order.getItens().stream()
+                .map(i -> i.getCodigoPeca() + " x" + i.getQuantidade())
+                .collect(java.util.stream.Collectors.joining(", ", "[", "]"));
     }
 }

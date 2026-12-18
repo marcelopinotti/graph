@@ -11,6 +11,8 @@ import com.marcelo.app.estoque.repository.EventoProcessadoRepository;
 import com.marcelo.app.estoque.repository.OutboxRepository;
 import com.marcelo.app.estoque.repository.ReservaRepository;
 import com.marcelo.app.estoque.repository.SaldoRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,6 +26,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class ReservaService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReservaService.class);
 
     static final String TOPICO_RESERVADAS = "pecas-reservadas";
     static final String TOPICO_RECUSADA = "reserva-recusada";
@@ -49,9 +53,11 @@ public class ReservaService {
         validar(evento);
 
         if (jaProcessado(evento.eventoId())) {
+            log.info("SAGA ordem={} | ← reserva-solicitada repetida (mesmo eventoId) | ignorada", curto(evento.ordemId()));
             return;
         }
         if (reservas.existsByOrdemIdAndStatus(evento.ordemId(), StatusReserva.CANCELADA)) {
+            log.info("SAGA ordem={} | ← reserva-solicitada chegou depois do cancelamento | ignorada", curto(evento.ordemId()));
             return;
         }
 
@@ -85,6 +91,8 @@ public class ReservaService {
                 : new RespostaReserva(evento.ordemId(), reserva.getId(), itens, recusa.motivo(), recusa.codigoPeca());
         String topico = (status == StatusReserva.RESERVADA) ? TOPICO_RESERVADAS : TOPICO_RECUSADA;
         outbox.save(new Outbox(evento.ordemId(), topico, jsonMapper.writeValueAsString(resposta)));
+        log.info("SAGA ordem={} | ← reserva-solicitada {} | {} | → {}", curto(evento.ordemId()), pedido,
+                recusa == null ? "RESERVADA, saldo debitado" : "RECUSADA: " + recusa.motivo(), topico);
     }
 
     /**
@@ -97,6 +105,7 @@ public class ReservaService {
             throw new IllegalArgumentException("Evento sem eventoId ou ordemId.");
         }
         if (jaProcessado(evento.eventoId())) {
+            log.info("SAGA ordem={} | ← reserva-cancelada repetida (mesmo eventoId) | ignorada", curto(evento.ordemId()));
             return;
         }
 
@@ -105,6 +114,8 @@ public class ReservaService {
             if (!reservas.existsByOrdemIdAndStatus(evento.ordemId(), StatusReserva.CANCELADA)) {
                 reservas.save(new Reserva(evento.ordemId(), StatusReserva.CANCELADA));
             }
+            log.info("SAGA ordem={} | ← reserva-cancelada | nada debitado ainda: marcador CANCELADA, pedido atrasado será ignorado",
+                    curto(evento.ordemId()));
             return;
         }
         for (Reserva reserva : reservadas) {
@@ -114,7 +125,13 @@ public class ReservaService {
                 saldo.setQuantidade(saldo.getQuantidade() + item.getQuantidade());
             }
             reserva.setStatus(StatusReserva.CANCELADA);
+            log.info("SAGA ordem={} | ← reserva-cancelada | COMPENSAÇÃO: saldo devolvido {}", curto(evento.ordemId()),
+                    reserva.getItens().stream().map(i -> i.getCodigoPeca() + " x" + i.getQuantidade()).toList());
         }
+    }
+
+    private static String curto(UUID id) {
+        return id.toString().substring(0, 8);
     }
 
     /** Grava o eventoId; true se ele já tinha sido processado (entrega repetida do Kafka). */
@@ -126,8 +143,6 @@ public class ReservaService {
         return false;
     }
 
-
-    /** null = dá para reservar tudo. */
     public static Recusa recusa(Map<String, Integer> pedido, Map<String, Saldo> saldoPorPeca) {
         for (var e : pedido.entrySet()) {
             Saldo saldo = saldoPorPeca.get(e.getKey());
