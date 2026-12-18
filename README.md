@@ -159,9 +159,11 @@ docker compose --profile app down -v         # derruba e apaga os dados (volumes
 **Só a infraestrutura**, com os serviços rodando pela IDE ou pelo Maven:
 
 ```bash
-docker compose up -d     # PostgreSQL, MySQL, Neo4j, Kafka, Jaeger, Prometheus e Grafana
-docker compose down
+docker compose up -d                 # PostgreSQL, MySQL, Neo4j, Kafka, Jaeger, Prometheus e Grafana
+docker compose --profile app down    # sem --profile app, os containers dos serviços ficam de pé e prendem 8080/8081/8082
 ```
+
+Pela IDE também funciona sem desligar o docker compose do Spring Boot: os três `compose.yaml` têm `name: graph`, o mesmo projeto da raiz, então a aplicação reaproveita os containers que já estão rodando em vez de criar outros.
 
 Depois suba os serviços, cada um num terminal. O Flyway cria as tabelas na subida.
 

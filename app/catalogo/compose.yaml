@@ -1,3 +1,5 @@
+name: graph
+
 services:
   catalogo:
     build: .
