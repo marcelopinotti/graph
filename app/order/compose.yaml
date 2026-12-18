@@ -58,6 +58,16 @@ services:
     volumes:
       - kafka-data:/tmp
 
+  kafka-ui:
+    image: 'ghcr.io/kafbat/kafka-ui:latest'
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+    ports:
+      - '8090:8080'
+    depends_on:
+      - kafka
+
   # Observabilidade: traces no Jaeger, métricas no Prometheus (recebe OTLP), painéis no Grafana.
   jaeger:
     image: 'jaegertracing/jaeger:2.23.0'

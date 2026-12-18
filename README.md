@@ -91,7 +91,7 @@ Infraestrutura local:
 
 | Componente | Porta |
 |---|---|
-| Kafka | 9092 |
+| Kafka | 9092 · UI em 8090 (tópicos e mensagens) |
 | PostgreSQL | 5433 |
 | MySQL | 3307 |
 | Neo4j | 7474 (browser) · 7687 (bolt) |
