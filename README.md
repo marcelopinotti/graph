@@ -85,7 +85,7 @@ Estados da ordem: `PENDING → APPROVED | REJECTED`.
 |---|---|---|---|
 | **order** | 8080 | PostgreSQL | Recebe a ordem, valida as peças no catálogo, conduz a saga do lado da ordem |
 | **catálogo** | 8081 | Neo4j | API GraphQL de peças e equivalências |
-| **estoque** | — | MySQL | Consome os pedidos de reserva, controla o saldo e responde reservada ou recusada |
+| **estoque** | 8082 | MySQL | Consome os pedidos de reserva, controla o saldo e responde reservada ou recusada. Expõe GETs de saldo e de reservas |
 
 Infraestrutura local:
 
@@ -208,6 +208,24 @@ curl -s localhost:8080/orders -H 'Content-Type: application/json' -d '{
 ```
 
 Acompanhe a ordem com `GET localhost:8080/orders/{id}`. Uma peça que não existe no catálogo devolve `422`.
+
+Para ver o que foi descontado, consulte o estoque antes e depois do `POST`:
+
+```bash
+curl -s localhost:8082/saldos                         # saldo de cada peça agora
+curl -s localhost:8080/orders/{id}                    # status da ordem
+curl -s "localhost:8082/reservas?ordemId={id}"        # cada tentativa de reserva da ordem
+curl -s localhost:8082/saldos                         # a diferença é o que a ordem levou
+```
+
+Como ler a resposta:
+
+| Situação | `GET /orders/{id}` | `GET /reservas?ordemId={id}` | Saldo |
+|---|---|---|---|
+| Tinha saldo | `APPROVED`, `codigoOriginal: null` | uma `RESERVADA` | cai na peça pedida |
+| Faltou, trocou pela equivalente | `APPROVED`, `codigoOriginal: "P-001"`, `codigoPeca: "P-002"` | `RECUSADA` (P-001), depois `RESERVADA` (P-002) | cai na equivalente |
+| Faltou nas duas | `REJECTED`, com `motivoRejeicao` | duas `RECUSADA` | não muda |
+| Cancelada por timeout | `REJECTED`, "Sem resposta do estoque…" | `CANCELADA` | volta ao que era |
 
 Para ver a resposta do estoque direto no Kafka:
 

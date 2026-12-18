@@ -40,6 +40,8 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 
 
+server:
+  port: 8082
 management:
   tracing:
     sampling:

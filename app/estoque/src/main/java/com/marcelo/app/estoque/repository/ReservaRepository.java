@@ -9,6 +9,8 @@ import java.util.UUID;
 
 public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
 
+    List<Reserva> findByOrdemId(UUID ordemId);
+
     List<Reserva> findByOrdemIdAndStatus(UUID ordemId, StatusReserva status);
 
     boolean existsByOrdemIdAndStatus(UUID ordemId, StatusReserva status);
