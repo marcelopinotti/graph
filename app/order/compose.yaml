@@ -13,6 +13,7 @@ services:
       MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://prometheus:9090/api/v1/otlp/v1/metrics
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/order
       CATALOGO_GRAPHQL_URL: http://catalogo:8081/graphql
+      ORDEM_TIMEOUT: ${ORDEM_TIMEOUT:-PT5M}
     ports:
       - "8080:8080"
     depends_on:
