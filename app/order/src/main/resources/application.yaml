@@ -47,8 +47,8 @@ catalogo:
 
 
 ordem:
-  timeout: PT5M          # PENDING há mais que isso vira REJECTED + reserva-cancelada
-  timeout-check: PT30S   # de quanto em quanto tempo procura ordens vencidas
+  timeout: PT5M
+  timeout-check: PT30S
 
 management:
   tracing:
@@ -58,12 +58,12 @@ management:
     tracing:
       export:
         otlp:
-          endpoint: http://localhost:4318/v1/traces           # Jaeger
+          endpoint: http://localhost:4318/v1/traces
   otlp:
     metrics:
       export:
-        url: http://localhost:9090/api/v1/otlp/v1/metrics    # Prometheus
+        url: http://localhost:9090/api/v1/otlp/v1/metrics
         step: 10s
   observations:
     enable:
-      "[tasks.scheduled]": false       # relays rodam a cada 1s; sem isso o Jaeger enche de traces vazios
+      "[tasks.scheduled]": false

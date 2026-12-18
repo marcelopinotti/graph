@@ -68,18 +68,18 @@ services:
     depends_on:
       - kafka
 
-  # Observabilidade: traces no Jaeger, métricas no Prometheus (recebe OTLP), painéis no Grafana.
+
   jaeger:
     image: 'jaegertracing/jaeger:2.23.0'
     ports:
-      - '16686:16686'   # UI
-      - '4318:4318'     # OTLP/HTTP, onde os serviços mandam os spans
+      - '16686:16686'
+      - '4318:4318'
 
   prometheus:
     image: 'prom/prometheus:v3.17.0'
     command:
       - --config.file=/etc/prometheus/prometheus.yml
-      - --web.enable-otlp-receiver   # os serviços empurram métricas via OTLP, sem scrape
+      - --web.enable-otlp-receiver
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
